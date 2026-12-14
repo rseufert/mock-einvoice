@@ -8,7 +8,10 @@ version = "0.4.0"
 description = "A mock e-invoicing partner: EN 16931 invoices in and out, with the responses that follow. Zero dependencies."
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "MIT AND EUPL-1.2" }
+# No `license` key. setuptools stops reading `{ text = ... }` on 2027-02-18, and
+# the form that replaces it, `license = "MIT AND EUPL-1.2"`, needs setuptools 77, which does
+# not run on Python 3.8. The classifiers below and the LICENSE file say it until
+# 3.8 is dropped.
 keywords = ["e-invoicing", "en16931", "ubl", "peppol", "xrechnung", "invoice",
             "mock", "testing"]
 classifiers = [
