@@ -124,7 +124,10 @@ jobs:
           grep -q "mockeinvoice/rules/codelists.py" /tmp/wheel.txt
           grep -q "mockeinvoice/rules/ublsyntax.py" /tmp/wheel.txt
           grep -q "mockeinvoice/rules/LICENSE-EUPL-1.2.txt" /tmp/wheel.txt
-          test "$(grep -c EUPL /tmp/wheel.txt)" = "1"
+          # The same text a second time, where an installer looks for licences.
+          grep -q "dist-info/licenses/mockeinvoice/rules/LICENSE-EUPL-1.2.txt" /tmp/wheel.txt
+          grep -q "dist-info/licenses/LICENSE" /tmp/wheel.txt
+          test "$(grep -c EUPL /tmp/wheel.txt)" = "2"
 
   # The one check `main` requires (docs/GITHUB.md). Its name is load-bearing:
   # the branch ruleset asks for "CI passed" by name, so add jobs to `needs`
