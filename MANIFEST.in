@@ -1,4 +1,4 @@
-include LICENSE README.md CHANGELOG.md
+include LICENSE README.md CHANGELOG.md CONTRIBUTING.md
 recursive-include tests *.py *.md *.txt *.xml
 recursive-include tools *.py *.tsv
 # Peppol's test files are fetched, never carried: tools/fetch_peppol.py.
