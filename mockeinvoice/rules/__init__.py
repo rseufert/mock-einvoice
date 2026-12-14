@@ -205,16 +205,23 @@ def unsaid(reading: Sequence[Finding], found: Sequence[Finding]) -> List[Finding
     """What the reader said that no rule about the XML has said.
 
     The reader reports an element it does not hold, and one repeated where
-    the standard has one. Where a published rule reports that element, or
-    something in it, under its own name, the reader's finding is dropped.
+    the standard has one. Where a published rule reports an unheld element,
+    or something in it, under its own name, the reader's finding is dropped.
+    A repeat fails the document, so it is dropped only where a rule that
+    fails it too reports that very element.
     """
     # A rule asked of the document's elements says where as a path from its root.
     places = [finding.path for finding in found if finding.path.startswith("/")]
-    return [finding for finding in reading
-            if finding.code not in ("UNHELD", "REPEATED")
-            or not any(place == finding.path or place.startswith(finding.path + "/")
-                       or place.startswith(finding.path + "[")
-                       for place in places)]
+    failed = {finding.path for finding in found if finding.level in FAILING}
+
+    def said(finding: Finding) -> bool:
+        if finding.code == "REPEATED":
+            return finding.path in failed
+        return finding.code == "UNHELD" and any(
+            place == finding.path or place.startswith(finding.path + "/")
+            or place.startswith(finding.path + "[") for place in places)
+
+    return [finding for finding in reading if not said(finding)]
 
 
 def run(document: Document, layer: str, sent=None) -> Iterator[Finding]:
