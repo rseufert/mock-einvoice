@@ -475,4 +475,4 @@ Python 3.8 or later, and nothing to install.
 
 The tests start the server on a port the operating system chooses, and a stand-in seller beside it.
 
-`tools/published_rules.py` regenerates `mockeinvoice/rules/published.py` from the three Schematron files when a pin moves. It takes each rule's identifier and flag and nothing else. The repository's settings are described in [docs/GITHUB.md](docs/GITHUB.md).
+`tools/published_rules.py` regenerates `mockeinvoice/rules/published.py` from the three Schematron files when a pin moves. It takes each rule's identifier and flag and nothing else. The repository's settings are described in [docs/GITHUB.md](docs/GITHUB.md), and how to contribute in [CONTRIBUTING.md](CONTRIBUTING.md).
