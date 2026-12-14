@@ -118,6 +118,10 @@ def held(invoice: Held, full: bool = True) -> dict:
     if full:
         said["findings"] = [finding(found) for found in invoice.report.findings]
         said["responses"] = [sent(one) for one in invoice.responses]
+        if invoice.unanswered:
+            no = invoice.unanswered
+            said["unanswered"] = {"code": no.code, "reason": no.reason,
+                                  "findings": [finding(found) for found in no.findings]}
         said["document"] = "/_mock/invoices/%s/document" % invoice.id
     return said
 

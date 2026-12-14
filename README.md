@@ -171,6 +171,8 @@ $ curl -s http://127.0.0.1:8100/_mock/responses/1      # the Invoice Response, a
 - `always`: every Peppol document is acknowledged.
 - `never`: the buyer who owes a response and sends none.
 
+An acknowledgement the response's own rules do not allow is not written: types `817`, `875`, `876` and `877` are valid on an invoice and are not types a response may answer. The invoice is held and answered `201` all the same, and `"unanswered"` on it says why.
+
 Nothing else happens by itself. Each later status is asked for with `POST /_mock/invoices/<id>/responses`.
 
 **The order responses come in.** Peppol's guide to the Invoice Response has [process rules](https://docs.peppol.eu/poacc/upgrade-3/profiles/63-invoiceresponse/#invoice-response-process-rules) that are in none of its Schematron files, so no validator checks them. The buyer keeps to them, and a response that would break one is `409` with the rule's identifier:
