@@ -509,6 +509,33 @@ class WhatTheReaderSaidAndWhatARuleSays(unittest.TestCase):
             ("fatal", "BR-06", ""), ("fatal", "UBL-SR-09", "cbc:RegistrationName[2]")])
         self.assertIn("could not be computed", report.findings[0].text)
 
+    def test_a_warning_inside_a_repeat_does_not_hide_it(self):
+        """The repeat is what makes the document invalid. A rule that only
+        warns, about something in the second of the two, does not say so."""
+        once = "<cac:OrderReference>"
+        self.assertEqual(INVOICE.count(once), 1)
+        second = "<cac:OrderReference>%s<cbc:ID>2</cbc:ID></cac:OrderReference>"
+        _document, plain = validate(changed(INVOICE, once, second % "" + once))
+        _document, more = validate(changed(
+            INVOICE, once, "<cac:OrderReference><cbc:ID>2</cbc:ID></cac:OrderReference>"
+            "<cac:OrderReference><cbc:CopyIndicator>false</cbc:CopyIndicator>"))
+        self.assertEqual((plain.verdict, [f.code for f in plain.failures]),
+                         ("invalid", ["REPEATED"]))
+        self.assertEqual((more.verdict, [f.code for f in more.failures]),
+                         ("invalid", ["REPEATED"]))
+        self.assertIn("UBL-CR-016", [f.code for f in more.findings])
+
+    def test_a_repeat_is_dropped_only_for_a_failure_at_the_same_place(self):
+        from mockeinvoice.model import Finding
+        where = "/Invoice/cac:OrderReference[2]"
+        reading = [Finding("error", "REPEATED", where, "x")]
+        for level, path, kept in (("fatal", where, False), ("error", where, False),
+                                  ("warning", where, True),
+                                  ("fatal", where + "/cbc:ID", True),
+                                  ("fatal", "/Invoice/cac:OrderReference", True)):
+            found = [Finding(level, "UBL-SR-99", path, "x")]
+            self.assertEqual(unsaid(reading, found), reading if kept else [], (level, path))
+
     def test_what_no_rule_names_stays_the_readers(self):
         reading = read(changed(INVOICE, "<cbc:IssueDate>", "<cbc:Madeup>1</cbc:Madeup>"
                                "<cbc:IssueDate>"))[2]

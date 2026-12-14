@@ -8,7 +8,14 @@ says so where it does.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **An element sent twice where the standard has one is always reported**
+  ([#54]). `REPEATED` makes a document invalid, and was dropped when any
+  published rule, even one that only warns, had something to say inside the
+  second element: an unwanted element there turned an invalid invoice into a
+  valid one. It is dropped now only where a rule that fails the document
+  reports that very element.
 
 ## [0.4.0] - 2026-10-22
 
@@ -344,3 +351,4 @@ built, and was in no release.
 [#39]: https://github.com/rseufert/mock-einvoice/issues/39
 [#41]: https://github.com/rseufert/mock-einvoice/issues/41
 [#44]: https://github.com/rseufert/mock-einvoice/issues/44
+[#54]: https://github.com/rseufert/mock-einvoice/issues/54
