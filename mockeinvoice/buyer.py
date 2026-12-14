@@ -102,6 +102,9 @@ class Held:
     report: Report
     received: str                           # when, as an ISO 8601 date and time
     responses: List[Sent] = field(default_factory=list)
+    # Why it was not acknowledged on receipt where it should have been: no
+    # response that keeps its own rules can be written to it.
+    unanswered: Optional[NotSaid] = None
 
     @property
     def number(self) -> str:
@@ -207,7 +210,10 @@ class Buyer:
             if held.report.specification == "peppol" and (
                     self.answers == "always"
                     or (self.answers == "required" and held.profile == "02")):
-                self.answer(held.id, "AB")
+                try:
+                    self.answer(held.id, "AB")
+                except NotSaid as no:
+                    held.unanswered = no        # the document is taken in all the same
             return held
 
     def judged(self, raw: bytes) -> Held:

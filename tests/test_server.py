@@ -96,6 +96,19 @@ class TheNetworksSide(Served):
             "findings": [], "responses": [], "document": "/_mock/invoices/1/document"})
         self.assertEqual(self.seller.got, [])
 
+    def test_one_whose_acknowledgement_cannot_be_written_is_201_saying_so(self):
+        odd = INVOICE.replace("urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
+                              "urn:peppol:bis:billing_with_response").replace(
+                                  "<cbc:InvoiceTypeCode>380<", "<cbc:InvoiceTypeCode>875<")
+        status, headers, body = self.call("POST", "/invoices", odd)
+        self.assertEqual((status, headers["Location"]), (201, "/_mock/invoices/1"))
+        self.assertEqual((body["verdict"], body["status"], body["responses"]), ("valid", "", []))
+        self.assertEqual(body["unanswered"]["code"], "INVALID")
+        self.assertIn("PEPPOL-T111-B04201",
+                      [found["code"] for found in body["unanswered"]["findings"]])
+        self.assertEqual(self.call("GET", "/_mock/invoices/1")[2], body)
+        self.assertEqual(self.seller.got, [])
+
     def test_an_invalid_one_is_422_with_the_findings(self):
         status, _headers, body = self.call(
             "POST", "/invoices", INVOICE.replace("<cbc:ID>GLX-4711</cbc:ID>", "", 1))

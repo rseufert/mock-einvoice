@@ -16,6 +16,11 @@ says so where it does.
   second element: an unwanted element there turned an invalid invoice into a
   valid one. It is dropped now only where a rule that fails the document
   reports that very element.
+- **A valid invoice whose automatic acknowledgement cannot be written gets its
+  answer** ([#53]). One sent under Billing with Response with the type code
+  `817`, `875`, `876` or `877` was held, and the connection closed with nothing said, so a sender
+  that tried again was held twice. It is `201`, and `"unanswered"` on it
+  (`Held.unanswered` in Python) says why no acknowledgement was given.
 
 ## [0.4.0] - 2026-10-22
 
@@ -352,3 +357,4 @@ built, and was in no release.
 [#41]: https://github.com/rseufert/mock-einvoice/issues/41
 [#44]: https://github.com/rseufert/mock-einvoice/issues/44
 [#54]: https://github.com/rseufert/mock-einvoice/issues/54
+[#53]: https://github.com/rseufert/mock-einvoice/issues/53

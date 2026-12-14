@@ -100,6 +100,19 @@ class Acknowledging(unittest.TestCase):
             Buyer(answers="sometimes")
 
 
+    def test_one_that_cannot_be_written_leaves_the_invoice_held_and_says_why(self):
+        # 875 is a type an invoice may have and a response may not answer.
+        odd = WITH_RESPONSE.replace("<cbc:InvoiceTypeCode>380<", "<cbc:InvoiceTypeCode>875<")
+        self.assertNotEqual(odd, WITH_RESPONSE)
+        made, held = holding(odd)
+        self.assertEqual((held.report.verdict, held.status, held.responses), ("valid", "", []))
+        self.assertIs(made.invoices[held.id], held)
+        self.assertEqual(held.unanswered.code, "INVALID")
+        self.assertIn("PEPPOL-T111-B04201", held.unanswered.reason)
+        self.assertEqual(made.responses, {})
+        self.assertIsNone(holding(WITH_RESPONSE)[1].unanswered)
+
+
 class WhatAResponseSays(unittest.TestCase):
     def test_it_is_from_the_buyer_to_the_seller_about_the_document(self):
         made, held = holding()
