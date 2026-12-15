@@ -126,6 +126,10 @@ def texts(said: dict, what: str, required=()) -> Dict[str, str]:
     return {name: value.strip() for name, value in said.items()}
 
 
+# The most digits before the point a line's amount may have.
+LARGEST_DIGITS = 18
+
+
 def number(value: object, what: str) -> Decimal:
     """A number as JSON has it or as text, and never through a float: the
     server reads a JSON number as the decimal it was written as."""
@@ -178,6 +182,11 @@ def read_order(said: object) -> Order:
                            % (what, quantity))
         if price < 0:
             raise NotTaken("%s's price is %s, and a price is not negative" % (what, price))
+        if (quantity * price).adjusted() >= LARGEST_DIGITS:
+            # The line's amount is rounded to the cent, and past this it cannot
+            # be: the invoice could not be written (#57).
+            raise NotTaken("%s's amount, %s times %s, is more than %d digits before "
+                           "the point" % (what, quantity, price, LARGEST_DIGITS))
         line = said_of.get("line") or str(position)
         if any(earlier.line == line for earlier in lines):
             raise NotTaken("two lines are numbered %s" % line)

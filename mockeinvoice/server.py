@@ -54,8 +54,11 @@ from __future__ import annotations
 import argparse
 import datetime
 import decimal
+import http.client
 import json
 import re
+import sys
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -190,9 +193,15 @@ def poster(url: str, timeout: float = 10.0) -> Callable[[bytes], dict]:
         except urllib.error.HTTPError as refused:
             with refused:
                 return {"to": url, "status": refused.code}
-        except (OSError, ValueError) as failed:
-            return {"to": url, "error": str(failed)}
+        except (OSError, ValueError, http.client.HTTPException) as failed:
+            # An answer that is not HTTP is a failed delivery like any other,
+            # and is recorded as one (#56).
+            return {"to": url, "error": "%s: %s" % (type(failed).__name__, failed)}
     return deliver
+
+
+# What XML 1.0 cannot carry. Tab, line feed and carriage return it can.
+UNWRITABLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 class Problem(Exception):
@@ -270,6 +279,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.command != "GET":
                 self.close_connection = True    # its body may not have been read
             self.json(problem.status, problem.body)
+        except Exception as unexpected:
+            # A fault in the mock, not in the request: answered, by name, rather
+            # than with a closed connection and a traceback only in the log
+            # (#57). The traceback is still written there.
+            traceback.print_exc(file=sys.stderr)
+            self.close_connection = True
+            self.json(500, {"error": "INTERNAL",
+                            "reason": "the mock failed on this request: %s: %s"
+                                      % (type(unexpected).__name__, unexpected)})
 
     do_GET = do_POST = do_PATCH = do_PUT = do_DELETE = dispatch
 
@@ -380,6 +398,9 @@ class Handler(BaseHTTPRequestHandler):
                           % ", ".join(_response.CODES))
         if not isinstance(note, str) or not isinstance(force, bool):
             raise Problem(400, "REQUEST", "note is text, and force is true or false")
+        if UNWRITABLE.search(note):
+            raise Problem(400, "REQUEST", "note holds a control character, which XML "
+                                          "cannot carry, so no response could hold it")
         for name, given in (("reasons", reasons), ("actions", actions)):
             if not isinstance(given, list) or not all(clarification(one) for one in given):
                 raise Problem(400, "REQUEST", "%s is a list, each a code or an object with "
@@ -590,10 +611,10 @@ def arguments(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
                     "an order it is told of, and takes the responses.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=PORT, help="default %d" % PORT)
-    parser.add_argument("--seller-url", metavar="URL",
+    parser.add_argument("--seller-url", metavar="URL", type=address,
                         help="as a buyer: where each Invoice Response is POSTed; without "
                              "it they are kept and read at /_mock/responses/<id>")
-    parser.add_argument("--buyer-url", metavar="URL",
+    parser.add_argument("--buyer-url", metavar="URL", type=address,
                         help="as a supplier: where each document is POSTed; without it "
                              "they are recorded and go nowhere")
     parser.add_argument("--answers", choices=ANSWERS, default="required",
@@ -607,6 +628,21 @@ def arguments(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("-q", "--quiet", action="store_true", help="log nothing per request")
     parser.add_argument("--version", action="version", version=__version__)
     return parser.parse_args(argv)
+
+
+def address(text: str) -> str:
+    """An address to POST to, checked when the mock starts (#56): one that
+    could not be posted to, as `http://127.0.0.1:81oo`, was taken, and every
+    delivery to it then failed."""
+    try:
+        parts = urllib.parse.urlsplit(text)
+        parts.port                      # raises for a port that is not a number
+    except ValueError as no:
+        raise argparse.ArgumentTypeError("%r is not an address: %s" % (text, no))
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise argparse.ArgumentTypeError("%r is not an http or https address with a host"
+                                         % text)
+    return text
 
 
 def pinned(text: str) -> datetime.datetime:

@@ -94,6 +94,9 @@ def qname(tag: str) -> str:
     return "%s:%s" % (prefix, local) if prefix else local
 
 
+DEEPEST = 100
+
+
 def tree(data: Union[bytes, str]) -> Node:
     """Parse XML into nodes, refusing what is not XML and anything with a DTD."""
     parser = expat.ParserCreate(namespace_separator="}")
@@ -105,6 +108,11 @@ def tree(data: Union[bytes, str]) -> Node:
         return "{" + raw if "}" in raw else raw
 
     def start(raw: str, attributes: Dict[str, str]) -> None:
+        if len(stack) >= DEEPEST:
+            # The rules walk the tree recursively, and a document thousands of
+            # elements deep ran out of stack (#57). No UBL document is near this.
+            raise Refused("TOO-DEEP", "the document nests elements more than %d deep, "
+                                      "which no invoice does" % DEEPEST)
         node = Node(name(raw), {name(k): v for k, v in attributes.items()})
         (stack[-1].children if stack else roots).append(node)
         stack.append(node)

@@ -21,6 +21,18 @@ says so where it does.
   `817`, `875`, `876` or `877` was held, and the connection closed with nothing said, so a sender
   that tried again was held twice. It is `201`, and `"unanswered"` on it
   (`Held.unanswered` in Python) says why no acknowledgement was given.
+- **A delivery to an address that does not answer in HTTP is a failed
+  delivery** ([#56]). The caller of `POST /_mock/sent` got no answer, and the
+  document was recorded with the failure nowhere. It is `201`, with the error
+  in `delivery`. `--buyer-url` and `--seller-url` are checked when the mock
+  starts: an address such as `http://127.0.0.1:81oo` is refused there.
+- **Every request is answered** ([#57]). A control character in a response's
+  `note`, an order line whose amount has more than 18 digits before the point,
+  and a document nested more than 100 elements deep are each a `400` now; the
+  connection was closed with no answer. Anything else the mock fails on is a
+  `500` with `"error": "INTERNAL"` and the exception's name, with the
+  traceback still in the log. A Greek invoice number whose third part has
+  thousands of digits is read, where `validate()` raised `ValueError`.
 
 ## [0.4.0] - 2026-10-22
 
@@ -356,5 +368,7 @@ built, and was in no release.
 [#39]: https://github.com/rseufert/mock-einvoice/issues/39
 [#41]: https://github.com/rseufert/mock-einvoice/issues/41
 [#44]: https://github.com/rseufert/mock-einvoice/issues/44
+[#57]: https://github.com/rseufert/mock-einvoice/issues/57
+[#56]: https://github.com/rseufert/mock-einvoice/issues/56
 [#54]: https://github.com/rseufert/mock-einvoice/issues/54
 [#53]: https://github.com/rseufert/mock-einvoice/issues/53

@@ -412,6 +412,13 @@ class Greece(Cases):
                               "<cac:Delivery>", REPRESENTATIVE % ("", "GR", "EL" + OTHER_TIN))
         self.fails(represented)
 
+    def test_a_third_part_of_thousands_of_digits_is_still_read(self):
+        """It was past what int() reads from text, and raised (#57)."""
+        long = "1" * 5000
+        self.fails(self.numbered("%s|02/10/2026|%s|1.1|A|4711" % (TIN, long)))
+        self.fails(self.numbered("%s|02/10/2026|-%s|1.1|A|4711" % (TIN, long)), "GR-R-001-4")
+        self.fails(self.numbered("%s|02/10/2026|-0|1.1|A|4711" % TIN))
+
     def test_its_second_part_is_the_issue_date(self):
         for wrong in ("03/10/2026", "2/10/2026", "02-10-2026", "2026/10/02", "", "02/10/26"):
             self.fails(self.numbered(self.NUMBER.replace("02/10/2026", wrong)), "GR-R-001-3")

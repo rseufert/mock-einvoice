@@ -609,12 +609,70 @@ class TheSupplier(unittest.TestCase):
         self.assertIsNone(self.call("POST", "/_mock/sent", INVOICE)[2]["delivery"])
 
 
+class EveryRequestIsAnswered(Served):
+    """#57: each of these closed the connection with no answer."""
+
+    def test_a_control_character_in_a_responses_note(self):
+        self.call("POST", "/invoices", INVOICE)
+        status, _headers, body = self.call("POST", "/_mock/invoices/1/responses",
+                                           {"code": "AB", "note": "a\x01b"})
+        self.assertEqual(status, 400, body)
+        self.assertIn("note", body["reason"])
+        self.assertEqual(self.call("GET", "/_mock/invoices/1")[2]["status"], "")
+
+    def test_an_order_quantity_too_large_to_hold(self):
+        supplier = Supplier(now=lambda: NOON)
+        server = self.start(serve(Buyer(), port=0, quiet=True, supplier=supplier))
+        self.base = "http://127.0.0.1:%d" % server.server_address[1]
+        status, _headers, body = self.call("POST", "/_mock/orders",
+                                           lines({"quantity": "1" + "0" * 27}))
+        self.assertEqual(status, 400, body)
+
+    def test_xml_nested_too_deep(self):
+        at = INVOICE.index("<cbc:Note>")
+        deep = INVOICE[:at] + "<a>" * 2000 + "</a>" * 2000 + INVOICE[at:]
+        status, _headers, body = self.call("POST", "/_mock/validate", deep)
+        self.assertEqual(status, 400, body)
+
+    def test_anything_unexpected_is_a_500_that_names_it(self):
+        def broken(*_args):
+            raise RuntimeError("something the mock did not expect")
+        self.buyer.receive = broken
+        status, _headers, body = self.call("POST", "/invoices", INVOICE)
+        self.assertEqual((status, body["error"]), (500, "INTERNAL"), body)
+        self.assertIn("RuntimeError: something the mock did not expect", body["reason"])
+        self.assertEqual(self.call("GET", "/_mock/health")[0], 200)
+
+
 class Delivery(Served):
     def test_a_seller_who_refuses_is_recorded_and_the_response_stands(self):
         self.seller.status = 503
         self.call("POST", "/invoices", INVOICE)
         status, _headers, body = self.call("POST", "/_mock/invoices/1/responses", {"code": "AB"})
         self.assertEqual((status, body["delivery"]["status"]), (201, 503))
+
+    def test_a_buyer_that_does_not_answer_in_http(self):
+        """#56: the caller got no answer, and the failure was recorded nowhere."""
+        import socket
+        listening = socket.socket()
+        listening.bind(("127.0.0.1", 0))
+        listening.listen(1)
+        self.addCleanup(listening.close)
+
+        def babble():
+            taken, _ = listening.accept()
+            with taken:
+                taken.recv(65536)
+                taken.sendall(b"this is not HTTP\r\n\r\n")
+        threading.Thread(target=babble, daemon=True).start()
+        supplier = Supplier(now=lambda: NOON,
+                            deliver=poster("http://127.0.0.1:%d/i" % listening.getsockname()[1]))
+        server = self.start(serve(Buyer(), port=0, quiet=True, supplier=supplier))
+        self.base = "http://127.0.0.1:%d" % server.server_address[1]
+        status, _headers, body = self.call("POST", "/_mock/sent", INVOICE)
+        self.assertEqual(status, 201, body)
+        self.assertIn("BadStatusLine", body["delivery"]["error"])
+        self.assertIn("BadStatusLine", self.call("GET", "/_mock/sent/1")[2]["delivery"]["error"])
 
     def test_a_seller_who_is_not_there(self):
         self.selling.shutdown()
@@ -759,6 +817,16 @@ class TheCommandLine(unittest.TestCase):
         with self.assertRaises(SystemExit), open(os.devnull, "w") as nowhere, \
                 contextlib.redirect_stderr(nowhere):
             arguments(["--clock", "tomorrow"])
+
+    def test_an_address_that_cannot_be_posted_to_is_refused_at_the_start(self):
+        """#56: it was taken, and every delivery then failed."""
+        for flag in ("--buyer-url", "--seller-url"):
+            for bad in ("http://127.0.0.1:81oo", "127.0.0.1:8100/i", "ftp://b/i", "http:///i"):
+                with self.subTest(flag=flag, bad=bad), self.assertRaises(SystemExit), \
+                        open(os.devnull, "w") as nowhere, contextlib.redirect_stderr(nowhere):
+                    arguments([flag, bad])
+        self.assertEqual(arguments(["--buyer-url", "https://b:8443/i"]).buyer_url,
+                         "https://b:8443/i")
 
     def test_the_command_starts_a_server_and_says_where(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
