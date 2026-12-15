@@ -651,6 +651,11 @@ def address(text: str) -> str:
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise argparse.ArgumentTypeError("%r is not an http or https address with a host"
                                          % text)
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7f for ch in text):
+        raise argparse.ArgumentTypeError("%r holds a space or a control character, which "
+                                         "an address cannot" % text)
+    if parts.netloc.endswith(":"):
+        raise argparse.ArgumentTypeError("%r has a colon and no port after it" % text)
     return text
 
 

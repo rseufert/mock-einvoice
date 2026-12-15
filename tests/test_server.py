@@ -847,7 +847,8 @@ class TheCommandLine(unittest.TestCase):
     def test_an_address_that_cannot_be_posted_to_is_refused_at_the_start(self):
         """#56: it was taken, and every delivery then failed."""
         for flag in ("--buyer-url", "--seller-url"):
-            for bad in ("http://127.0.0.1:81oo", "127.0.0.1:8100/i", "ftp://b/i", "http:///i"):
+            for bad in ("http://127.0.0.1:81oo", "127.0.0.1:8100/i", "ftp://b/i", "http:///i",
+                        "http://b/i with a space", "http://b/i\x01", "http://b:/i"):
                 with self.subTest(flag=flag, bad=bad), self.assertRaises(SystemExit), \
                         open(os.devnull, "w") as nowhere, contextlib.redirect_stderr(nowhere):
                     arguments([flag, bad])
