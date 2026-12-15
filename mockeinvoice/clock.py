@@ -33,6 +33,9 @@ from typing import Callable, Dict, Optional, Union
 
 UTC = datetime.timezone.utc
 MOST = 3650 * 86400         # seconds, the furthest one advance moves
+# The latest the clock may be: room after it for the dates written from it, a
+# due date most of all, before the calendar ends (#58).
+LATEST = datetime.datetime(9900, 1, 1, tzinfo=datetime.timezone.utc)
 MOMENT = re.compile(r"\d{4}-\d{2}-\d{2}"
                     r"(T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)?)?")
 
@@ -85,6 +88,10 @@ class Clock:
         if isinstance(pinned, str):
             pinned = moment(pinned)
         self.pinned = utc(pinned) if pinned is not None else None
+        if self.pinned is not None and self.pinned >= LATEST:
+            raise Invalid("the clock is pinned before %s, so that the dates written from "
+                          "it fit in the calendar, and not at %s"
+                          % (stamp(LATEST), stamp(self.pinned)))
         self.real = real or (lambda: datetime.datetime.now(UTC))
         self.moved = datetime.timedelta(0)
         self.lock = threading.Lock()
@@ -123,6 +130,11 @@ class Clock:
             if by > MOST:
                 raise Invalid("an advance moves the clock at most %d seconds (%d days), "
                               "and this is %d" % (MOST, MOST // 86400, by))
+            if before + datetime.timedelta(seconds=by) >= LATEST:
+                # Moved, and every later stamp and due date failed, even after a
+                # reset (#58).
+                raise Invalid("the clock goes no later than %s, so that the dates "
+                              "written from it fit in the calendar" % stamp(LATEST))
             self.moved += datetime.timedelta(seconds=by)
             return {"from": stamp(before), "to": self.stamp(), "seconds": by,
                     "pinned": self.pinned is not None}

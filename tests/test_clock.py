@@ -95,6 +95,17 @@ class Pinned(unittest.TestCase):
         self.assertEqual(clock.now(), NINE)
         self.assertEqual(clock.advance(seconds=MOST)["seconds"], MOST)
 
+    def test_it_stays_far_enough_from_the_end_of_the_calendar(self):
+        """#58: pinned at 9999-12-31 and moved a day, every stamp failed."""
+        for late in ("9999-12-31T00:00", "9900-01-01T00:00"):
+            with self.assertRaises(Invalid, msg=late):
+                Clock(late)
+        clock = Clock("9899-12-31T00:00")
+        with self.assertRaises(Invalid):
+            clock.advance(seconds=90000)
+        self.assertEqual(clock.stamp(), "9899-12-31T00:00:00Z")
+        clock.advance(seconds=86399)
+
 
 class NotPinned(unittest.TestCase):
     def test_it_is_real_time_and_then_real_time_moved(self):

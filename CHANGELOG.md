@@ -34,6 +34,13 @@ says so where it does.
   `500` with `"error": "INTERNAL"` and the exception's name, with the
   traceback still in the log. A Greek invoice number whose third part has
   thousands of digits is read, where `validate()` raised `ValueError`.
+- **A supplier setting or a clock that would break later requests is refused**
+  ([#58]). Text in `PATCH /_mock/supplier` with a control character or half of
+  a character, and `payment_days` over 3650, are `400`; each was taken, and
+  then `GET /_mock/supplier` or every new order got no answer, even after a
+  reset. The clock goes no later than 9900-01-01: `--clock` refuses a later
+  time, and so does `POST /_mock/advance`. Pinned at 9999-12-31 and moved a
+  day, every request after it failed.
 
 ## [0.4.0] - 2026-10-22
 
@@ -371,5 +378,6 @@ built, and was in no release.
 [#44]: https://github.com/rseufert/mock-einvoice/issues/44
 [#57]: https://github.com/rseufert/mock-einvoice/issues/57
 [#56]: https://github.com/rseufert/mock-einvoice/issues/56
+[#58]: https://github.com/rseufert/mock-einvoice/issues/58
 [#54]: https://github.com/rseufert/mock-einvoice/issues/54
 [#53]: https://github.com/rseufert/mock-einvoice/issues/53

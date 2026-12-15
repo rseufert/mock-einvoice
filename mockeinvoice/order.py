@@ -202,14 +202,23 @@ def read_order(said: object) -> Order:
                  said.get("currency", "").strip())
 
 
+# Ten years: more than any payment term, and inside the calendar from any
+# time the clock can be at.
+MOST_PAYMENT_DAYS = 3650
+
+
 def described(who: dict, changes: object) -> dict:
     """The supplier as it would be with these changes, or `NotTaken`."""
     changes = only(changes, "the supplier", tuple(WHO))
     now = dict(who)
     for name, value in changes.items():
         if name == "payment_days":
-            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                raise NotTaken("payment_days is a whole number of days, not %r" % (value,))
+            if (isinstance(value, bool) or not isinstance(value, int)
+                    or not 0 <= value <= MOST_PAYMENT_DAYS):
+                # 3000000 was taken, and every new order then failed on its due
+                # date, which is past the end of the calendar (#58).
+                raise NotTaken("payment_days is a whole number of days from 0 to %d, not %r"
+                               % (MOST_PAYMENT_DAYS, value))
         elif name == "vat_rate":
             rate = number(value, "vat_rate")
             if rate <= 0:
@@ -218,6 +227,10 @@ def described(who: dict, changes: object) -> dict:
             value = str(rate)
         elif not isinstance(value, str):
             raise NotTaken("the supplier's %s is text, not %r" % (name, value))
+        elif UNWRITABLE.search(value):
+            # Every invoice carries it, and none could be written (#58).
+            raise NotTaken("the supplier's %s holds a control character or half of a "
+                           "character, which XML cannot carry" % name)
         elif name == "endpoint":
             endpoint(value, "the supplier's")
         now[name] = value
