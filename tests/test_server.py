@@ -609,12 +609,96 @@ class TheSupplier(unittest.TestCase):
         self.assertIsNone(self.call("POST", "/_mock/sent", INVOICE)[2]["delivery"])
 
 
+class EveryRequestIsAnswered(Served):
+    """#57: each of these closed the connection with no answer."""
+
+    def test_a_control_character_anywhere_in_a_response(self):
+        self.call("POST", "/invoices", INVOICE)
+        for asked in ({"code": "AB", "note": "a\x01b"},
+                      {"code": "RE", "reasons": ["a\x01b"]},
+                      {"code": "RE", "reasons": [{"code": "REF", "text": "a\x01b"}]},
+                      {"code": "RE", "reasons": [{"code": "REF", "text": "t",
+                                                  "conditions": [["BT-13", "a\x01b"]]}]},
+                      {"code": "AB", "actions": [{"code": "NOA", "text": "A\ud800B"}]}):
+            with self.subTest(asked=asked):
+                status, _headers, body = self.call("POST", "/_mock/invoices/1/responses",
+                                                   asked)
+                self.assertEqual((status, body["error"]), (400, "REQUEST"), body)
+        self.assertEqual(self.call("GET", "/_mock/invoices/1")[2]["status"], "")
+
+    def test_a_control_character_in_an_orders_text(self):
+        supplier = Supplier(now=lambda: NOON)
+        server = self.start(serve(Buyer(), port=0, quiet=True, supplier=supplier))
+        self.base = "http://127.0.0.1:%d" % server.server_address[1]
+        for said in (order(number="45\x01"), order(reference="r\x01"),
+                     buyer(name="A\x01B"), lines({"name": "W\x01"})):
+            with self.subTest(said=said):
+                status, _headers, body = self.call("POST", "/_mock/orders", said)
+                self.assertEqual(status, 400, body)
+                self.assertIn("control character", body["reason"])
+
+    def test_an_order_quantity_too_large_to_hold(self):
+        supplier = Supplier(now=lambda: NOON)
+        server = self.start(serve(Buyer(), port=0, quiet=True, supplier=supplier))
+        self.base = "http://127.0.0.1:%d" % server.server_address[1]
+        status, _headers, body = self.call("POST", "/_mock/orders",
+                                           lines({"quantity": "1" + "0" * 27}))
+        self.assertEqual(status, 400, body)
+
+    def test_xml_nested_too_deep(self):
+        at = INVOICE.index("<cbc:Note>")
+        deep = INVOICE[:at] + "<a>" * 2000 + "</a>" * 2000 + INVOICE[at:]
+        status, _headers, body = self.call("POST", "/_mock/validate", deep)
+        self.assertEqual(status, 400, body)
+
+    def test_anything_unexpected_is_a_500_that_names_it(self):
+        def broken(*_args):
+            raise RuntimeError("something the mock did not expect")
+        self.buyer.receive = broken
+        status, _headers, body = self.call("POST", "/invoices", INVOICE)
+        self.assertEqual((status, body["error"]), (500, "INTERNAL"), body)
+        self.assertIn("RuntimeError: something the mock did not expect", body["reason"])
+        self.assertEqual(self.call("GET", "/_mock/health")[0], 200)
+
+
 class Delivery(Served):
     def test_a_seller_who_refuses_is_recorded_and_the_response_stands(self):
         self.seller.status = 503
         self.call("POST", "/invoices", INVOICE)
         status, _headers, body = self.call("POST", "/_mock/invoices/1/responses", {"code": "AB"})
         self.assertEqual((status, body["delivery"]["status"]), (201, 503))
+
+    def test_a_buyer_that_does_not_answer_in_http(self):
+        """#56: the caller got no answer, and the failure was recorded nowhere."""
+        import socket
+        listening = socket.socket()
+        listening.bind(("127.0.0.1", 0))
+        listening.listen(1)
+        self.addCleanup(listening.close)
+
+        def babble():
+            taken, _ = listening.accept()
+            with taken:
+                taken.settimeout(5)
+                received = b""
+                while b"</Invoice>" not in received:   # the whole request, then answer
+                    chunk = taken.recv(65536)
+                    if not chunk:
+                        break
+                    received += chunk
+                taken.sendall(b"this is not HTTP\r\n\r\n")
+        threading.Thread(target=babble, daemon=True).start()
+        supplier = Supplier(now=lambda: NOON,
+                            deliver=poster("http://127.0.0.1:%d/i" % listening.getsockname()[1]))
+        server = self.start(serve(Buyer(), port=0, quiet=True, supplier=supplier))
+        self.base = "http://127.0.0.1:%d" % server.server_address[1]
+        status, _headers, body = self.call("POST", "/_mock/sent", INVOICE)
+        self.assertEqual(status, 201, body)
+        # Which error depends on the platform: Windows resets the connection
+        # where others read the bad status line. What matters is that one is
+        # recorded and the caller is answered.
+        self.assertTrue(body["delivery"]["error"], body)
+        self.assertEqual(self.call("GET", "/_mock/sent/1")[2]["delivery"], body["delivery"])
 
     def test_a_seller_who_is_not_there(self):
         self.selling.shutdown()
@@ -759,6 +843,17 @@ class TheCommandLine(unittest.TestCase):
         with self.assertRaises(SystemExit), open(os.devnull, "w") as nowhere, \
                 contextlib.redirect_stderr(nowhere):
             arguments(["--clock", "tomorrow"])
+
+    def test_an_address_that_cannot_be_posted_to_is_refused_at_the_start(self):
+        """#56: it was taken, and every delivery then failed."""
+        for flag in ("--buyer-url", "--seller-url"):
+            for bad in ("http://127.0.0.1:81oo", "127.0.0.1:8100/i", "ftp://b/i", "http:///i",
+                        "http://b/i with a space", "http://b/i\x01", "http://b:/i"):
+                with self.subTest(flag=flag, bad=bad), self.assertRaises(SystemExit), \
+                        open(os.devnull, "w") as nowhere, contextlib.redirect_stderr(nowhere):
+                    arguments([flag, bad])
+        self.assertEqual(arguments(["--buyer-url", "https://b:8443/i"]).buyer_url,
+                         "https://b:8443/i")
 
     def test_the_command_starts_a_server_and_says_where(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

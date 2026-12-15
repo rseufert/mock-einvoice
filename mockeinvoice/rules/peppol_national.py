@@ -623,7 +623,9 @@ def whole_number(root: At, part: str) -> bool:
     if not re.fullmatch(r"[+-]?[0-9]+", trimmed):
         raise Incomputable("part 3 of the invoice number is %r, a number that is not a "
                            "whole one" % part)
-    return int(trimmed) >= 0
+    # By its sign, not through int(): a part of thousands of digits is past
+    # what int() reads from text, and was a ValueError (#57).
+    return not trimmed.startswith("-") or not trimmed.strip("+-0")
 
 
 segment("GR-R-001-2", "starts with the tax number of the seller or of its tax "
