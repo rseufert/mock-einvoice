@@ -27,7 +27,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, List, Optional
 
 from . import specification as _specification
-from .model import DECIMAL, Document, Value
+from .model import DECIMAL, UNWRITABLE, Document, Value
 
 PROFILE = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
 CENT = Decimal("0.01")
@@ -120,6 +120,9 @@ def texts(said: dict, what: str, required=()) -> Dict[str, str]:
     for name, value in said.items():
         if not isinstance(value, str):
             raise NotTaken("%s's %s is text, not %r" % (what, name, value))
+        if UNWRITABLE.search(value):
+            raise NotTaken("%s's %s holds a control character or half of a character, "
+                           "which XML cannot carry" % (what, name))
     missing = [name for name in required if not said.get(name, "").strip()]
     if missing:
         raise NotTaken("%s has no %s" % (what, " and no ".join(missing)))
@@ -158,6 +161,9 @@ def read_order(said: object) -> Order:
     for name in ("number", "reference", "currency"):
         if not isinstance(said.get(name, ""), str):
             raise NotTaken("the order's %s is text, not %r" % (name, said[name]))
+        if UNWRITABLE.search(said.get(name, "")):
+            raise NotTaken("the order's %s holds a control character or half of a "
+                           "character, which XML cannot carry" % name)
     if not said.get("number", "").strip():
         raise NotTaken("the order has no number")
     buyer = texts(only(said.get("buyer"), "the buyer", BUYER), "the buyer",

@@ -38,6 +38,10 @@ from typing import Dict, List, Optional, Set
 
 # What XML Schema calls a decimal: digits with at most one point, and a sign.
 # No exponent, no infinity, no NaN, all of which `Decimal()` would take.
+# What XML 1.0 cannot carry. Tab, line feed and carriage return it can. Every
+# text a request puts into a document is held to it (#57, #58).
+UNWRITABLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
 DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
 DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
 

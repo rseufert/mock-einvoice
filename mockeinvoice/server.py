@@ -70,7 +70,7 @@ from . import response as _response
 from . import specification as _specification
 from .clock import Clock, Invalid, moment
 from .buyer import ANSWERS, Buyer, Held, NotSaid, Sent, TurnedAway, not_run
-from .model import (ATTRIBUTE_TERMS, Finding, Refused, catalogue, group_described,
+from .model import (UNWRITABLE, ATTRIBUTE_TERMS, Finding, Refused, catalogue, group_described,
                     term_described)
 from .rules import Report, check, check_response
 from .order import NotTaken, Order
@@ -198,10 +198,6 @@ def poster(url: str, timeout: float = 10.0) -> Callable[[bytes], dict]:
             # and is recorded as one (#56).
             return {"to": url, "error": "%s: %s" % (type(failed).__name__, failed)}
     return deliver
-
-
-# What XML 1.0 cannot carry. Tab, line feed and carriage return it can.
-UNWRITABLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 class Problem(Exception):
@@ -398,14 +394,15 @@ class Handler(BaseHTTPRequestHandler):
                           % ", ".join(_response.CODES))
         if not isinstance(note, str) or not isinstance(force, bool):
             raise Problem(400, "REQUEST", "note is text, and force is true or false")
-        if UNWRITABLE.search(note):
-            raise Problem(400, "REQUEST", "note holds a control character, which XML "
-                                          "cannot carry, so no response could hold it")
         for name, given in (("reasons", reasons), ("actions", actions)):
             if not isinstance(given, list) or not all(clarification(one) for one in given):
                 raise Problem(400, "REQUEST", "%s is a list, each a code or an object with "
                               "code, text and conditions (pairs of a business term and "
                               "a value)" % name)
+        if UNWRITABLE.search(note) or any(unwritable(one) for one in reasons + actions):
+            raise Problem(400, "REQUEST", "the note, a reason or an action holds a control "
+                                          "character or half of a character, which XML "
+                                          "cannot carry, so no response could hold it")
         try:
             said = self.buyer.answer(identifier, code, reasons, actions, note, force)
         except NotSaid as no:
@@ -570,6 +567,18 @@ class Handler(BaseHTTPRequestHandler):
         self.buyer.reset()
         self.supplier.reset()
         self.json(200, {"reset": True})
+
+
+def unwritable(one: object) -> bool:
+    """Whether a reason or an action holds text XML cannot carry."""
+    if isinstance(one, str):
+        return bool(UNWRITABLE.search(one))
+    if not isinstance(one, dict):
+        return False
+    texts = [one.get("code", ""), one.get("text", "")]
+    for pair in one.get("conditions", []) if isinstance(one.get("conditions"), list) else []:
+        texts.extend(pair if isinstance(pair, list) else [])
+    return any(isinstance(text, str) and UNWRITABLE.search(text) for text in texts)
 
 
 def clarification(one: object) -> bool:

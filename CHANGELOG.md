@@ -26,8 +26,9 @@ says so where it does.
   document was recorded with the failure nowhere. It is `201`, with the error
   in `delivery`. `--buyer-url` and `--seller-url` are checked when the mock
   starts: an address such as `http://127.0.0.1:81oo` is refused there.
-- **Every request is answered** ([#57]). A control character in a response's
-  `note`, an order line whose amount has more than 18 digits before the point,
+- **Every request is answered** ([#57]). A control character or half of a
+  character in a response's note, reasons or actions, or in an order's own
+  text, an order line whose amount has more than 18 digits before the point,
   and a document nested more than 100 elements deep are each a `400` now; the
   connection was closed with no answer. Anything else the mock fails on is a
   `500` with `"error": "INTERNAL"` and the exception's name, with the

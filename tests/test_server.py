@@ -612,13 +612,30 @@ class TheSupplier(unittest.TestCase):
 class EveryRequestIsAnswered(Served):
     """#57: each of these closed the connection with no answer."""
 
-    def test_a_control_character_in_a_responses_note(self):
+    def test_a_control_character_anywhere_in_a_response(self):
         self.call("POST", "/invoices", INVOICE)
-        status, _headers, body = self.call("POST", "/_mock/invoices/1/responses",
-                                           {"code": "AB", "note": "a\x01b"})
-        self.assertEqual(status, 400, body)
-        self.assertIn("note", body["reason"])
+        for asked in ({"code": "AB", "note": "a\x01b"},
+                      {"code": "RE", "reasons": ["a\x01b"]},
+                      {"code": "RE", "reasons": [{"code": "REF", "text": "a\x01b"}]},
+                      {"code": "RE", "reasons": [{"code": "REF", "text": "t",
+                                                  "conditions": [["BT-13", "a\x01b"]]}]},
+                      {"code": "AB", "actions": [{"code": "NOA", "text": "A\ud800B"}]}):
+            with self.subTest(asked=asked):
+                status, _headers, body = self.call("POST", "/_mock/invoices/1/responses",
+                                                   asked)
+                self.assertEqual((status, body["error"]), (400, "REQUEST"), body)
         self.assertEqual(self.call("GET", "/_mock/invoices/1")[2]["status"], "")
+
+    def test_a_control_character_in_an_orders_text(self):
+        supplier = Supplier(now=lambda: NOON)
+        server = self.start(serve(Buyer(), port=0, quiet=True, supplier=supplier))
+        self.base = "http://127.0.0.1:%d" % server.server_address[1]
+        for said in (order(number="45\x01"), order(reference="r\x01"),
+                     buyer(name="A\x01B"), lines({"name": "W\x01"})):
+            with self.subTest(said=said):
+                status, _headers, body = self.call("POST", "/_mock/orders", said)
+                self.assertEqual(status, 400, body)
+                self.assertIn("control character", body["reason"])
 
     def test_an_order_quantity_too_large_to_hold(self):
         supplier = Supplier(now=lambda: NOON)
@@ -662,7 +679,13 @@ class Delivery(Served):
         def babble():
             taken, _ = listening.accept()
             with taken:
-                taken.recv(65536)
+                taken.settimeout(5)
+                received = b""
+                while b"</Invoice>" not in received:   # the whole request, then answer
+                    chunk = taken.recv(65536)
+                    if not chunk:
+                        break
+                    received += chunk
                 taken.sendall(b"this is not HTTP\r\n\r\n")
         threading.Thread(target=babble, daemon=True).start()
         supplier = Supplier(now=lambda: NOON,
@@ -671,8 +694,11 @@ class Delivery(Served):
         self.base = "http://127.0.0.1:%d" % server.server_address[1]
         status, _headers, body = self.call("POST", "/_mock/sent", INVOICE)
         self.assertEqual(status, 201, body)
-        self.assertIn("BadStatusLine", body["delivery"]["error"])
-        self.assertIn("BadStatusLine", self.call("GET", "/_mock/sent/1")[2]["delivery"]["error"])
+        # Which error depends on the platform: Windows resets the connection
+        # where others read the bad status line. What matters is that one is
+        # recorded and the caller is answered.
+        self.assertTrue(body["delivery"]["error"], body)
+        self.assertEqual(self.call("GET", "/_mock/sent/1")[2]["delivery"], body["delivery"])
 
     def test_a_seller_who_is_not_there(self):
         self.selling.shutdown()
