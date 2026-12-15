@@ -127,9 +127,12 @@ class TheSupplierItself(unittest.TestCase):
                 ({"fax": "1"}, "the supplier has fax, and what is taken is name, endpoint"),
                 ({"name": 7}, "the supplier's name is text, not 7"),
                 ({"endpoint": "4012345000009"}, "the supplier's endpoint is written"),
-                ({"payment_days": "30"}, "payment_days is a whole number of days, not '30'"),
-                ({"payment_days": -1}, "payment_days is a whole number of days, not -1"),
-                ({"payment_days": True}, "payment_days is a whole number of days, not True"),
+                ({"payment_days": "30"}, "payment_days is a whole number of days from 0 to "
+                                         "3650, not '30'"),
+                ({"payment_days": -1}, "from 0 to 3650, not -1"),
+                ({"payment_days": True}, "from 0 to 3650, not True"),
+                ({"payment_days": 3651}, "from 0 to 3650, not 3651"),
+                ({"contact": "A\ud800B"}, "the supplier's contact holds a control character"),
                 ({"vat_rate": "nineteen"}, "vat_rate is a number, not 'nineteen'"),
                 ({"vat_rate": 0}, "vat_rate is 0, and every line is VAT category S"),
                 ({"vat_rate": "-19"}, "vat_rate is -19")):

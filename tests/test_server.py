@@ -582,7 +582,10 @@ class TheSupplier(unittest.TestCase):
         document = self.call("GET", "/_mock/sent/1/document")[2]
         self.assertIn(b"<cbc:DueDate>2026-10-17</cbc:DueDate>", document)
         self.assertIn(b"<cbc:Percent>7.5</cbc:Percent>", document)
-        for changes in ({"fax": "1"}, {"vat_rate": 0}, {"payment_days": 1.5}, ["Initech"]):
+        # #58: each of the last three was taken, and broke every later request.
+        for changes in ({"fax": "1"}, {"vat_rate": 0}, {"payment_days": 1.5}, ["Initech"],
+                        {"contact": "A\ud800B"}, {"name": "A\x01B"},
+                        {"payment_days": 3000000}):
             status, _headers, body = self.call("PATCH", "/_mock/supplier", changes)
             self.assertEqual((status, body["error"]), (400, "REQUEST"), changes)
         self.call("POST", "/_mock/reset", b"")
@@ -843,6 +846,9 @@ class TheCommandLine(unittest.TestCase):
         with self.assertRaises(SystemExit), open(os.devnull, "w") as nowhere, \
                 contextlib.redirect_stderr(nowhere):
             arguments(["--clock", "tomorrow"])
+        with self.assertRaises(SystemExit), open(os.devnull, "w") as nowhere, \
+                contextlib.redirect_stderr(nowhere):
+            arguments(["--clock", "9999-12-31T00:00"])
 
     def test_an_address_that_cannot_be_posted_to_is_refused_at_the_start(self):
         """#56: it was taken, and every delivery then failed."""

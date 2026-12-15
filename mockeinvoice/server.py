@@ -661,7 +661,7 @@ def address(text: str) -> str:
 
 def pinned(text: str) -> datetime.datetime:
     try:
-        return moment(text)
+        return Clock(moment(text)).pinned
     except Invalid as no:
         raise argparse.ArgumentTypeError(str(no))
 
